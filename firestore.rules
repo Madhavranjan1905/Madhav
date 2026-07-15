@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Allow users to manage their own profile
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    
+    // Public read for incidents, but only organizers can write
+    match /live_incident_feed/{incidentId} {
+      allow read: if true;
+      allow write: if request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'organizer';
+    }
+    
+    // Volunteers can read tasks and update status, organizers can manage all
+    match /active_tasks/{taskId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'organizer' || 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'volunteer' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+      );
+    }
+  }
+}
